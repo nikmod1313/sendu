@@ -9,6 +9,8 @@ import app.sendu.data.ItemState
 import app.sendu.data.MemoryEntity
 import app.sendu.data.MemoryStatus
 import app.sendu.data.RecipientDao
+import app.sendu.device.Heat
+import app.sendu.device.ThermalGuard
 import app.sendu.data.RecipientEntity
 import app.sendu.data.SenduDao
 import app.sendu.settings.Settings
@@ -33,6 +35,7 @@ class MemoryController(
     private val scheduler: UploadScheduler,
     private val sync: MemorySync,
     private val recipientDao: RecipientDao,
+    val thermal: ThermalGuard,
 ) {
     private val scanLock = Mutex()
     private var cameraPackages: Set<String>? = null
@@ -82,13 +85,19 @@ class MemoryController(
         val known = dao.knownMediaIds(memory.id).toMutableSet()
         val key = keyFor(memory)
         var added = 0
+        // Too hot: leave new photos where they are. Scans always look back to the memory's start, so the next
+        // scan after the phone cools picks up everything; nothing is lost.
+        if (thermal.refresh() == Heat.HOT) return@withLock 0
         val rows = source.recent(memory.startedAtSec) ?: return@withLock 0
         dropVanished(memory, rows)
         for (row in rows) {
             when (val d = MediaFilter.decide(row, memory.startedAtSec, packages, known)) {
                 Decision.Accept -> {
+                    if (thermal.level.value == Heat.HOT) break // got hot mid-batch: stop, the next scan resumes
                     if (runCatching { processor.process(memory, key, row, settings.sendAfter(System.currentTimeMillis())) }.getOrDefault(false)) added++
                     known += row.id
+                    // Warm: give the CPU a breather between photos instead of encrypting a burst back to back.
+                    if (thermal.refresh() == Heat.WARM) kotlinx.coroutines.delay(WARM_GAP_MS)
                 }
                 is Decision.Skip -> {
                     dao.setNotice(memory.id, d.userMessage)
@@ -161,6 +170,8 @@ class MemoryController(
         dao.deleteMemory(memoryId)
     }
 }
+
+private const val WARM_GAP_MS = 1_500L
 
 /** A person (or WhatsApp's picker) chosen in the bubble picker before the memory starts. */
 data class PickedRecipient(val kind: String, val name: String, val phoneE164: String?)

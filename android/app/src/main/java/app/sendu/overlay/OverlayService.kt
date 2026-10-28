@@ -33,6 +33,8 @@ import app.sendu.data.RecipientDao
 import app.sendu.data.RecipientEntity
 import app.sendu.data.SavedGroup
 import app.sendu.data.SenduDao
+import app.sendu.device.Heat
+import app.sendu.device.ThermalGuard
 import app.sendu.people.ContactsSource
 import app.sendu.send.SendCoordinator
 import app.sendu.settings.Settings
@@ -83,6 +85,7 @@ class OverlayService : LifecycleService() {
     @Inject lateinit var sender: SendCoordinator
     @Inject lateinit var settings: Settings
     @Inject lateinit var thumbs: ThumbnailLoader
+    @Inject lateinit var thermal: ThermalGuard
 
     private lateinit var wm: WindowManager
     private lateinit var detector: ForegroundAppDetector
@@ -116,9 +119,10 @@ class OverlayService : LifecycleService() {
         liveRecipients = dao.observeLiveMemory()
             .flatMapLatest { m -> if (m == null) flowOf(emptyList()) else recipientDao.observeRecipients(m.id) }
             .stateIn(lifecycleScope, SharingStarted.Eagerly, emptyList())
-        lifecycleScope.launch { loop() }
         lifecycleScope.launch { mode.collect { applyWindow(it) } }
     }
+
+    private var loopStarted = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -127,6 +131,12 @@ class OverlayService : LifecycleService() {
             ACTION_SHOW -> forced = true
             ACTION_SEND -> intent.getStringExtra(EXTRA_MEMORY_ID)?.let { id -> lifecycleScope.launch { beginSending(id) } }
             ACTION_STOP -> { stopEverything(); return START_NOT_STICKY }
+        }
+        // Started only after startForeground() and the intent's action are applied: deciding "nothing to do,
+        // stop" any earlier would stop the service before it is in the foreground, which Android treats as a crash.
+        if (!loopStarted) {
+            loopStarted = true
+            lifecycleScope.launch { loop() }
         }
         lifecycleScope.launch { refreshMode() }
         return START_STICKY
@@ -142,17 +152,33 @@ class OverlayService : LifecycleService() {
     private suspend fun loop() {
         val power = getSystemService(PowerManager::class.java)
         var wasOnCamera = false
+        var access = detector.hasAccess()
+        var accessCheckedAt = System.currentTimeMillis()
         while (true) {
-            if (power.isInteractive) {
+            if (System.currentTimeMillis() - accessCheckedAt > ACCESS_RECHECK_MS) {
+                access = detector.hasAccess()
+                accessCheckedAt = System.currentTimeMillis()
+            }
+            // Only look for the camera when it can change something: usage access granted, screen on, and either
+            // auto-show is on or the button/pill is in use. Otherwise just idle.
+            val worthChecking = access && power.isInteractive &&
+                (settings.autoDetect.value || forced || live.value != null || sending.value != null)
+            if (worthChecking) {
                 val pkg = withContext(Dispatchers.Default) { detector.current() }
                 onCamera = pkg?.let { it in cameraPackages }
                 if (wasOnCamera && onCamera == false) forced = false // the user left the camera
                 wasOnCamera = onCamera == true
-                refreshMode()
-                delay(POLL_MS)
-            } else {
-                delay(SCREEN_OFF_POLL_MS)
+            } else if (!access) {
+                onCamera = null
             }
+            refreshMode()
+            delay(
+                when {
+                    !worthChecking -> IDLE_POLL_MS
+                    thermal.level.value != Heat.NORMAL -> HOT_POLL_MS
+                    else -> POLL_MS
+                },
+            )
         }
     }
 
@@ -324,38 +350,40 @@ class OverlayService : LifecycleService() {
 
     private var small: View? = null
     private var panel: View? = null
-    private val hosts = mutableListOf<OverlayHost>()
+    private val hostOf = HashMap<View, OverlayHost>()
 
+    /**
+     * The small window (button, pill, send card) stays attached; it is only made invisible and untouchable while
+     * the panel is open. The full-screen panel exists only while open and is removed when it closes: a
+     * full-screen layer left over a live camera preview, even transparent, can make the GPU blend every frame.
+     */
     private fun applyWindow(m: OverlayMode) {
         if (m == OverlayMode.HIDDEN) return removeView()
-        val full = isFullScreen(m)
-        if (full) {
-            val p = panel ?: createView(panelContent = true).also { panel = it; wm.addView(it, panelParams(visible = true)) }
-            wm.updateViewLayout(p, panelParams(visible = true))
+        if (isFullScreen(m)) {
             small?.let { wm.updateViewLayout(it, smallParams(m).apply { alpha = 0f; flags = flags or NOT_TOUCHABLE }) }
+            if (panel == null) panel = createView(panelContent = true).also { wm.addView(it, panelParams()) }
         } else {
-            panel?.let { wm.updateViewLayout(it, panelParams(visible = false)) }
+            closePanelWindow()
             val v = small ?: createView(panelContent = false).also { small = it; wm.addView(it, smallParams(m)) }
             wm.updateViewLayout(v, smallParams(m))
         }
         attachedMode = m
     }
 
+    private fun closePanelWindow() {
+        val p = panel ?: return
+        runCatching { wm.removeView(p) }
+        hostOf.remove(p)?.destroy()
+        panel = null
+    }
+
     private fun isFullScreen(m: OverlayMode) = m == OverlayMode.PICKER || m == OverlayMode.REVIEW
 
-    /**
-     * Hidden = fully transparent and untouchable. Android 12+ blocks touches that pass through another app's
-     * window unless it is mostly transparent, so this keeps the camera's own buttons working underneath.
-     */
-    private fun panelParams(visible: Boolean) = WindowManager.LayoutParams(
+    private fun panelParams() = WindowManager.LayoutParams(
         WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or (if (visible) 0 else NOT_FOCUSABLE or NOT_TOUCHABLE),
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT,
-    ).apply {
-        alpha = if (visible) 1f else 0f
-        softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-    }
+    ).apply { softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE }
 
     private fun smallParams(m: OverlayMode): WindowManager.LayoutParams {
         val p = WindowManager.LayoutParams(
@@ -377,7 +405,7 @@ class OverlayService : LifecycleService() {
     }
 
     private fun createView(panelContent: Boolean): View {
-        val h = OverlayHost().also { hosts += it }
+        val h = OverlayHost()
         val compose = ComposeView(this).apply {
             setContent { SenduTheme { if (panelContent) OverlayPanel(this@OverlayService) else OverlaySmall(this@OverlayService) } }
         }
@@ -393,15 +421,14 @@ class OverlayService : LifecycleService() {
         }
         root.addView(compose)
         h.attach(root)
+        hostOf[root] = h
         return root
     }
 
     private fun removeView() {
-        listOfNotNull(small, panel).forEach { runCatching { wm.removeView(it) } }
-        hosts.forEach { it.destroy() }
-        hosts.clear()
+        closePanelWindow()
+        small?.let { v -> runCatching { wm.removeView(v) }; hostOf.remove(v)?.destroy() }
         small = null
-        panel = null
         attachedMode = null
     }
 
@@ -451,7 +478,9 @@ class OverlayService : LifecycleService() {
         private const val CHANNEL_ID = "overlay"
         private const val NOTIFICATION_ID = 3
         private const val POLL_MS = 750L
-        private const val SCREEN_OFF_POLL_MS = 3_000L
+        private const val IDLE_POLL_MS = 3_000L
+        private const val HOT_POLL_MS = 2_000L
+        private const val ACCESS_RECHECK_MS = 15_000L
         const val HANDLE_DP = 48
         private const val MARGIN_DP = 12
         private const val NOT_FOCUSABLE = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE

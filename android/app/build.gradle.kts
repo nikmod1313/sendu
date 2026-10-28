@@ -21,8 +21,8 @@ android {
         applicationId = "app.sendu"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Where the app talks to. Override per machine in ~/.gradle/gradle.properties or with -P, e.g.
@@ -36,7 +36,13 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: shrinks and optimises the code; Compose screens open several times faster than in debug.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Test releases are signed with the local debug key so they install over debug builds.
+            // Play Store builds get a real upload key in Phase 10.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {

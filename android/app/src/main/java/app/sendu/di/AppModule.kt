@@ -23,6 +23,7 @@ import app.sendu.settings.Settings
 import app.sendu.people.ContactsSource
 import app.sendu.send.SendCoordinator
 import app.sendu.capture.ThumbnailLoader
+import app.sendu.device.ThermalGuard
 import app.sendu.share.ShareManager
 import app.sendu.upload.MemorySync
 import app.sendu.upload.UploadScheduler
@@ -97,9 +98,10 @@ object AppModule {
     fun controller(
         @ApplicationContext c: Context, dao: SenduDao, crypto: SenduCrypto, keys: KeyWrapper, source: MediaStoreSource,
         processor: ItemProcessor, files: BufferFiles, settings: Settings, scheduler: UploadScheduler, sync: MemorySync,
-        recipients: RecipientDao,
-    ) = MemoryController(c, dao, crypto, keys, source, processor, files, settings, scheduler, sync, recipients)
+        recipients: RecipientDao, thermal: ThermalGuard,
+    ) = MemoryController(c, dao, crypto, keys, source, processor, files, settings, scheduler, sync, recipients, thermal)
 
+    @Provides @Singleton fun thermal(@ApplicationContext c: Context) = ThermalGuard(c)
     @Provides @Singleton fun contacts(@ApplicationContext c: Context) = ContactsSource(c)
     @Provides @Singleton fun thumbs(controller: MemoryController, crypto: SenduCrypto, files: BufferFiles) = ThumbnailLoader(controller, crypto, files)
 

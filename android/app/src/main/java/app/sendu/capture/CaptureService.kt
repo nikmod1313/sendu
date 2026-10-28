@@ -19,6 +19,7 @@ import app.sendu.R
 import app.sendu.data.ItemEntity
 import app.sendu.data.MemoryEntity
 import app.sendu.data.SenduDao
+import app.sendu.device.Heat
 import app.sendu.data.RecipientDao
 import app.sendu.overlay.OverlayService
 import app.sendu.ui.MainActivity
@@ -97,6 +98,10 @@ class CaptureService : LifecycleService() {
                     delay(RESCAN_MS)
                     trigger.trySend(Unit)
                 }
+            }
+            launch {
+                // Catch up right away when the phone cools after a pause.
+                controller.thermal.level.collect { if (it != Heat.HOT) trigger.trySend(Unit) }
             }
             trigger.trySend(Unit)
             for (t in trigger) {

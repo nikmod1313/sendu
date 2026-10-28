@@ -82,6 +82,7 @@ import app.sendu.data.ItemEntity
 import app.sendu.data.Person
 import app.sendu.data.RecipientKind
 import app.sendu.data.SavedGroup
+import app.sendu.device.Heat
 import app.sendu.send.WhatsAppLinks
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,6 +90,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val Green = Color(0xFF1FA45B)
+private val Amber = Color(0xFFEF9F27)
 private const val SWIPE_TRIGGER_DP = 32
 private val Scrim = Color(0xD9000000)
 private val Card = Color(0xF21B1B1B)
@@ -173,6 +175,7 @@ private fun Pill(s: OverlayService) {
     val items by s.liveItems.collectAsStateWithLifecycle()
     val recipients by s.liveRecipients.collectAsStateWithLifecycle()
     val live by s.live.collectAsStateWithLifecycle()
+    val heat by s.thermal.level.collectAsStateWithLifecycle()
     Row(
         Modifier
             .clip(RoundedCornerShape(24.dp))
@@ -182,12 +185,15 @@ private fun Pill(s: OverlayService) {
             .semantics { contentDescription = "Live memory, ${items.size} items. Tap to review or end." },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(9.dp).clip(CircleShape).background(Green))
+        val hot = heat == Heat.HOT
+        Box(Modifier.size(9.dp).clip(CircleShape).background(if (hot) Amber else Green))
         Spacer(Modifier.width(8.dp))
         // First names keep the pill short; the count is a separate label so it's never cut off.
         val who = if (recipients.isEmpty()) live?.name.orEmpty() else WhatsAppLinks.names(recipients.map { it.name.substringBefore(' ') })
         Text(who, Color.White, 14, maxWidthDp = 150)
         Text("  ·  ${items.size}", Color.White, 14, weight = FontWeight.SemiBold)
+        // Photos taken while hot wait in the gallery and are added once the phone cools.
+        if (hot) Text("  ·  cooling", Amber, 13)
     }
 }
 
