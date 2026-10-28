@@ -1,0 +1,130 @@
+package app.sendu.ui
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.sendu.auth.AccountManager
+import app.sendu.capture.BufferFiles
+import app.sendu.capture.MemoryController
+import app.sendu.crypto.Ad
+import app.sendu.crypto.SenduCrypto
+import app.sendu.data.ItemEntity
+import app.sendu.data.MemoryEntity
+import app.sendu.data.MemorySummary
+import app.sendu.data.SenduDao
+import app.sendu.settings.BufferMode
+import app.sendu.settings.Settings
+import app.sendu.share.ShareManager
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import javax.inject.Inject
+
+sealed interface ShareState {
+    data object Idle : ShareState
+    data object Preparing : ShareState
+    data class Failed(val message: String) : ShareState
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class HomeViewModel @Inject constructor(
+    private val dao: SenduDao,
+    private val controller: MemoryController,
+    private val crypto: SenduCrypto,
+    private val files: BufferFiles,
+    private val shareManager: ShareManager,
+    val settings: Settings,
+    val account: AccountManager,
+) : ViewModel() {
+
+    val live: StateFlow<MemoryEntity?> = dao.observeLiveMemory()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val liveItems: StateFlow<List<ItemEntity>> = dao.observeLiveMemory()
+        .flatMapLatest { m -> if (m == null) flowOf(emptyList()) else dao.observeItems(m.id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val memories: StateFlow<List<MemorySummary>> = dao.observeMemories()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun memory(id: String): Flow<MemoryEntity?> = dao.observeMemory(id)
+    fun items(id: String): Flow<List<ItemEntity>> = dao.observeItems(id)
+
+    private val _share = MutableStateFlow<ShareState>(ShareState.Idle)
+    val share: StateFlow<ShareState> = _share
+
+    fun defaultName(): String = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date())
+
+    fun start(name: String, then: () -> Unit) = viewModelScope.launch {
+        controller.start(name)
+        then()
+    }
+
+    fun end(memoryId: String) = viewModelScope.launch { controller.end(memoryId) }
+
+    fun remove(itemId: String) = viewModelScope.launch { controller.removeItem(itemId) }
+
+    fun resumeIfLive() = viewModelScope.launch { if (dao.liveMemory() != null) controller.ensureServiceRunning() }
+
+    fun shareToWhatsApp(memoryId: String) = viewModelScope.launch {
+        _share.value = ShareState.Preparing
+        _share.value = try {
+            shareManager.launch(shareManager.prepare(memoryId))
+            ShareState.Idle
+        } catch (e: Exception) {
+            ShareState.Failed("Couldn't create the link. Check your internet connection and try again.")
+        }
+    }
+
+    suspend fun link(memoryId: String): String? = runCatching {
+        withContext(Dispatchers.IO) { controller.shareLink(dao.memory(memoryId)!!) }
+    }.getOrNull()
+
+    fun delete(memoryId: String, then: () -> Unit) = viewModelScope.launch {
+        runCatching { controller.delete(memoryId) }
+            .onSuccess { then() }
+            .onFailure { _share.value = ShareState.Failed("Couldn't delete from the server. Check your connection and try again.") }
+    }
+
+    fun clearShareError() {
+        _share.value = ShareState.Idle
+    }
+
+    fun signOut(then: () -> Unit) = viewModelScope.launch {
+        account.signOut()
+        then()
+    }
+
+    fun deleteAccount(then: () -> Unit, onError: (String) -> Unit) = viewModelScope.launch {
+        runCatching { account.deleteAccount() }
+            .onSuccess { then() }
+            .onFailure { onError("Couldn't delete your account. Check your connection and try again.") }
+    }
+
+    fun setBufferMode(m: BufferMode) = settings.setBufferMode(m)
+    fun setAutoEndHours(h: Int) = settings.setAutoEndHours(h)
+
+    /** Decrypts a buffered thumbnail for display; proves the on-disk ciphertext is readable with the wrapped key. */
+    suspend fun thumbnail(memory: MemoryEntity, item: ItemEntity): Bitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            val key = controller.keyFor(memory)
+            val jpeg = crypto.decryptBytes(files.thumb(memory.id, item.id).readBytes(), key, Ad.thumb(item.id))
+            key.fill(0)
+            BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+        }.getOrNull()
+    }
+}

@@ -1,0 +1,9 @@
+[
+  {
+    "AllowedOrigins": ["https://sendu-cz7.pages.dev"],
+    "AllowedMethods": ["GET"],
+    "AllowedHeaders": ["*"],
+    "ExposeHeaders": ["Content-Length"],
+    "MaxAgeSeconds": 3600
+  }
+]

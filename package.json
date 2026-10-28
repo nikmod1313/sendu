@@ -1,0 +1,21 @@
+{
+  "name": "sendu",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "server",
+    "web",
+    "tools/fake-sender"
+  ],
+  "scripts": {
+    "dev:server": "npm run dev -w server",
+    "dev:web": "npm run dev -w web",
+    "send": "npm run send -w tools/fake-sender --",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test --workspaces --if-present",
+    "deploy:web": "deploy/deploy-web.sh"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

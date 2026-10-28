@@ -1,0 +1,34 @@
+# Dependencies and build output
+node_modules/
+dist/
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/.idea/
+*.iml
+
+# Local data (dev database, local blob store, broken copy from the folder move)
+.data/
+.data-copied-broken/
+
+# Secrets and machine-specific config: never commit
+.env
+.env.*
+!.env*.example
+*.local
+google-services.json
+*.keystore
+*.jks
+android/local.properties
+
+# Generated artifacts and logs
+*.apk
+*.log
+.wrangler/
+.DS_Store
+
+# Large sample media (regenerate with samples/make.mjs)
+samples/*.jpg
+samples/*.mp4
+bugreport-*.zip
