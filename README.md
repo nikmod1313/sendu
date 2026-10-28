@@ -62,6 +62,12 @@ manifest. End → everything flushes → Share builds a collage and opens WhatsA
 link. Photos removed, or deleted from the gallery while still buffered, never leave the phone; removing an uploaded
 photo deletes it from the server and republishes the manifest.
 
+Camera button (`android/.../overlay`): a small green handle floats beside the phone camera's shutter (opened from
+Sendu's "Open camera", its Quick Settings tile, or automatically if Usage access is granted). Swipe it up to pick
+people as bubbles (contacts, saved groups, or "WhatsApp group" for WhatsApp's own picker), drag them into the tray,
+and start. While live it is a pill with the count; tap it to review/remove and End. After End, a card on top of
+WhatsApp opens each chosen chat in turn with the link typed in (official wa.me links). The user always taps send.
+
 Check what a recipient would get, without a browser:
 
 ```bash

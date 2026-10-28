@@ -49,6 +49,12 @@ class ShareManager(
         SharePayload(file, "${memory.name} — $label in full quality: $link", link)
     }
 
+    /** Text-only message for a direct chat ("<name> — 4 photos in full quality: <link>"). */
+    suspend fun caption(memoryId: String): String = withContext(Dispatchers.IO) {
+        val memory = dao.memory(memoryId) ?: error("memory not found")
+        "${memory.name} — ${countLabel(dao.visibleItems(memoryId))} in full quality: ${controller.shareLink(memory)}"
+    }
+
     /** WhatsApp, then WhatsApp Business, then the system chooser. */
     fun launch(payload: SharePayload) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", payload.collage)

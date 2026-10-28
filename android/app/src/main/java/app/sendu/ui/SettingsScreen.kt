@@ -16,7 +16,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import android.content.Intent
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
+import androidx.compose.ui.platform.LocalContext
+import app.sendu.overlay.ForegroundAppDetector
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +39,8 @@ fun SettingsScreen(vm: HomeViewModel, onBack: () -> Unit, onSignedOut: () -> Uni
     val buffer by vm.settings.bufferMode.collectAsStateWithLifecycle()
     val autoEnd by vm.settings.autoEndHours.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf<Confirm?>(null) }
+    val autoDetect by vm.settings.autoDetect.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var error by remember { mutableStateOf<String?>(null) }
     Scaffold(
         topBar = {
@@ -53,6 +59,23 @@ fun SettingsScreen(vm: HomeViewModel, onBack: () -> Unit, onSignedOut: () -> Uni
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
             Text("End a memory automatically after", style = MaterialTheme.typography.titleMedium)
             listOf(2, 4, 8, 12).forEach { h -> Choice("$h hours", autoEnd == h) { vm.setAutoEndHours(h) } }
+            HorizontalDivider(Modifier.padding(vertical = 16.dp))
+            Text("Camera button", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Show it whenever your camera opens")
+                    Text(
+                        "Needs Usage access, used only to notice your camera app. Without it, open the camera from Sendu or its Quick Settings tile.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = autoDetect, onCheckedChange = { on ->
+                    if (on && !ForegroundAppDetector(context).hasAccess()) {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                    }
+                    vm.setAutoDetect(on)
+                })
+            }
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
             Text("Account", style = MaterialTheme.typography.titleMedium)
             Text(

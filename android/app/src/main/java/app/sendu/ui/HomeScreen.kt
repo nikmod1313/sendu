@@ -74,6 +74,7 @@ fun HomeScreen(
     openAppSettings: () -> Unit,
     openMemory: (String) -> Unit,
     openSettings: () -> Unit,
+    openCameraWithSendu: () -> Unit,
 ) {
     val context = LocalContext.current
     val live by vm.live.collectAsStateWithLifecycle()
@@ -107,6 +108,9 @@ fun HomeScreen(
                     PermissionCard(access, asked > 1, onGrant = { launcher.launch(Permissions.requestList()) }, openAppSettings)
                 }
             }
+            if (access == MediaAccess.FULL) {
+                item(span = { GridItemSpan(3) }) { CameraSetupCard() }
+            }
             val m = live
             if (m != null) {
                 item(span = { GridItemSpan(3) }) {
@@ -115,7 +119,10 @@ fun HomeScreen(
                 items(items, key = { it.id }) { item -> ItemTile(vm, m, item, onRemove = { vm.remove(item.id) }) }
             } else {
                 item(span = { GridItemSpan(3) }) {
-                    StartCard(vm.defaultName(), enabled = access == MediaAccess.FULL) { name -> vm.start(name, openCamera) }
+                    StartCard(
+                        vm.defaultName(), enabled = access == MediaAccess.FULL,
+                        onOpenCamera = openCameraWithSendu,
+                    ) { name -> vm.start(name, openCamera) }
                 }
             }
             val past = memories.filter { it.status != MemoryStatus.LIVE }
@@ -170,8 +177,24 @@ private fun PermissionCard(access: MediaAccess, deniedBefore: Boolean, onGrant: 
 }
 
 @Composable
-private fun StartCard(defaultName: String, enabled: Boolean, onStart: (String) -> Unit) {
+private fun StartCard(defaultName: String, enabled: Boolean, onOpenCamera: () -> Unit, onStart: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf(defaultName) }
+    var startHere by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    if (app.sendu.overlay.OverlayService.canShow(context) && !startHere) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+            Button(onClick = onOpenCamera, enabled = enabled, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                Text("Open camera")
+            }
+            Text(
+                "Then swipe up the green Sendu button beside the shutter to pick who it's for.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            TextButton(onClick = { startHere = true }) { Text("Start a memory here instead") }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
         Text("Name this memory", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(

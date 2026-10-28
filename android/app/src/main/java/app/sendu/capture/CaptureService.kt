@@ -19,6 +19,8 @@ import app.sendu.R
 import app.sendu.data.ItemEntity
 import app.sendu.data.MemoryEntity
 import app.sendu.data.SenduDao
+import app.sendu.data.RecipientDao
+import app.sendu.overlay.OverlayService
 import app.sendu.ui.MainActivity
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
@@ -41,6 +43,7 @@ class CaptureService : LifecycleService() {
     @Inject lateinit var controller: MemoryController
     @Inject lateinit var dao: SenduDao
     @Inject lateinit var source: MediaStoreSource
+    @Inject lateinit var recipientDao: RecipientDao
 
     private var watchJob: Job? = null
 
@@ -51,7 +54,12 @@ class CaptureService : LifecycleService() {
             val id = intent.getStringExtra(EXTRA_MEMORY_ID)
             if (id != null) lifecycleScope.launch {
                 controller.end(id)
-                dao.memory(id)?.let { notifyReadyToShare(it) }
+                // People were picked at the start: walk through their chats; otherwise point to the share screen.
+                if (recipientDao.recipients(id).isNotEmpty() && OverlayService.canShow(this@CaptureService)) {
+                    OverlayService.start(this@CaptureService, OverlayService.ACTION_SEND, id)
+                } else {
+                    dao.memory(id)?.let { notifyReadyToShare(it) }
+                }
             }
         }
         if (watchJob == null) watchJob = lifecycleScope.launch { watch() }

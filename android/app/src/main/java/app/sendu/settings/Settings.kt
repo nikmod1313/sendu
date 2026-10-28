@@ -23,6 +23,23 @@ class Settings(context: Context) {
     private val _autoEndHours = MutableStateFlow(prefs.getInt("auto_end_hours", 4))
     val autoEndHours: StateFlow<Int> = _autoEndHours
 
+    private val _autoDetect = MutableStateFlow(prefs.getBoolean("auto_detect", false))
+    /** Show the Sendu handle by itself whenever a camera app opens (needs usage access). Off by default. */
+    val autoDetect: StateFlow<Boolean> = _autoDetect
+
+    fun setAutoDetect(on: Boolean) {
+        prefs.edit().putBoolean("auto_detect", on).apply()
+        _autoDetect.value = on
+    }
+
+    /** Where the user last dropped the camera handle, in px from the top-left; null = default spot. */
+    fun handlePosition(): Pair<Int, Int>? =
+        if (prefs.contains("handle_x")) prefs.getInt("handle_x", 0) to prefs.getInt("handle_y", 0) else null
+
+    fun setHandlePosition(x: Int, y: Int) {
+        prefs.edit().putInt("handle_x", x).putInt("handle_y", y).apply()
+    }
+
     fun setBufferMode(m: BufferMode) {
         prefs.edit().putString("buffer", m.name).apply()
         _bufferMode.value = m

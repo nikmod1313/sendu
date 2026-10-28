@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
         signedIn = vm.account.isSignedIn()
         if (signedIn) vm.resumeIfLive() // a live memory survives process death: bring its service and notification back
         requestedMemory = intent.getStringExtra(EXTRA_OPEN_MEMORY)
+        if (intent.getBooleanExtra(EXTRA_ASK_CONTACTS, false)) askContacts.launch(android.Manifest.permission.READ_CONTACTS)
         setContent {
             SenduTheme {
                 var openMemory by rememberSaveable { mutableStateOf<String?>(null) }
@@ -50,15 +51,24 @@ class MainActivity : ComponentActivity() {
                     else -> HomeScreen(
                         vm = vm, openCamera = ::openCamera, openAppSettings = ::openAppSettings,
                         openMemory = { openMemory = it }, openSettings = { showSettings = true },
+                        openCameraWithSendu = ::openCameraWithSendu,
                     )
                 }
             }
         }
     }
 
+    private val askContacts = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_ASK_CONTACTS, false)) askContacts.launch(android.Manifest.permission.READ_CONTACTS)
         intent.getStringExtra(EXTRA_OPEN_MEMORY)?.let { requestedMemory = it }
+    }
+
+    /** Camera with the Sendu handle ready; the memory is started from the handle. */
+    private fun openCameraWithSendu() {
+        startActivity(Intent(this, app.sendu.tile.LaunchCameraActivity::class.java))
     }
 
     private fun openCamera() {
@@ -75,5 +85,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_MEMORY = "openMemory"
+        /** Sent by the camera overlay, which can't show a permission dialog itself. */
+        const val EXTRA_ASK_CONTACTS = "askContacts"
     }
 }

@@ -6,6 +6,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.sendu.auth.AccountManager
 import app.sendu.capture.BufferFiles
+import app.sendu.capture.ThumbnailLoader
+import app.sendu.data.RecipientDao
+import app.sendu.data.RecipientEntity
+import app.sendu.send.SendCoordinator
+import app.sendu.overlay.OverlayService
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import app.sendu.capture.MemoryController
 import app.sendu.crypto.Ad
 import app.sendu.crypto.SenduCrypto
@@ -49,7 +56,20 @@ class HomeViewModel @Inject constructor(
     private val shareManager: ShareManager,
     val settings: Settings,
     val account: AccountManager,
+    private val thumbs: ThumbnailLoader,
+    private val recipientDao: RecipientDao,
+    private val sender: SendCoordinator,
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
+
+    fun recipients(memoryId: String): Flow<List<RecipientEntity>> = recipientDao.observeRecipients(memoryId)
+
+    /** Opens that person's WhatsApp chat with the link typed in (the user taps send). */
+    fun openChat(r: RecipientEntity) = viewModelScope.launch {
+        runCatching { sender.open(r) }
+            .onFailure { _share.value = ShareState.Failed("Couldn't create the link. Check your internet connection and try again.") }
+    }
+
 
     val live: StateFlow<MemoryEntity?> = dao.observeLiveMemory()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -115,16 +135,13 @@ class HomeViewModel @Inject constructor(
             .onFailure { onError("Couldn't delete your account. Check your connection and try again.") }
     }
 
+    fun setAutoDetect(on: Boolean) {
+        settings.setAutoDetect(on)
+        if (on) OverlayService.start(appContext, OverlayService.ACTION_WATCH)
+    }
+
     fun setBufferMode(m: BufferMode) = settings.setBufferMode(m)
     fun setAutoEndHours(h: Int) = settings.setAutoEndHours(h)
 
-    /** Decrypts a buffered thumbnail for display; proves the on-disk ciphertext is readable with the wrapped key. */
-    suspend fun thumbnail(memory: MemoryEntity, item: ItemEntity): Bitmap? = withContext(Dispatchers.IO) {
-        runCatching {
-            val key = controller.keyFor(memory)
-            val jpeg = crypto.decryptBytes(files.thumb(memory.id, item.id).readBytes(), key, Ad.thumb(item.id))
-            key.fill(0)
-            BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
-        }.getOrNull()
-    }
+    suspend fun thumbnail(memory: MemoryEntity, item: ItemEntity): Bitmap? = thumbs.load(memory, item)
 }

@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +57,7 @@ fun MemoryScreen(vm: HomeViewModel, memoryId: String, onBack: () -> Unit) {
     val memory by remember(memoryId) { vm.memory(memoryId) }.collectAsStateWithLifecycle(null)
     val items by remember(memoryId) { vm.items(memoryId) }.collectAsStateWithLifecycle(emptyList())
     val share by vm.share.collectAsStateWithLifecycle()
+    val recipients by remember(memoryId) { vm.recipients(memoryId) }.collectAsStateWithLifecycle(emptyList())
     var confirmDelete by remember { mutableStateOf(false) }
     val m = memory ?: return
 
@@ -107,6 +109,21 @@ fun MemoryScreen(vm: HomeViewModel, memoryId: String, onBack: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 6.dp),
                         )
+                    }
+                    if (recipients.isNotEmpty()) {
+                        Text("For", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
+                        recipients.forEach { r ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(r.name)
+                                    Text(
+                                        if (r.openedAtMs != null) "Chat opened" else "Not sent yet",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                OutlinedButton(onClick = { vm.openChat(r) }) { Text(if (r.openedAtMs != null) "Open again" else "Open chat") }
+                            }
+                        }
                     }
                     (share as? ShareState.Failed)?.let {
                         Text(it.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))

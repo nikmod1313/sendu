@@ -8,6 +8,8 @@ import app.sendu.crypto.SenduCrypto
 import app.sendu.data.ItemState
 import app.sendu.data.MemoryEntity
 import app.sendu.data.MemoryStatus
+import app.sendu.data.RecipientDao
+import app.sendu.data.RecipientEntity
 import app.sendu.data.SenduDao
 import app.sendu.settings.Settings
 import app.sendu.upload.MemorySync
@@ -30,15 +32,17 @@ class MemoryController(
     private val settings: Settings,
     private val scheduler: UploadScheduler,
     private val sync: MemorySync,
+    private val recipientDao: RecipientDao,
 ) {
     private val scanLock = Mutex()
     private var cameraPackages: Set<String>? = null
 
 
     // Everything below touches disk, MediaStore, the Keystore or crypto: never on the main thread.
-    suspend fun start(name: String): MemoryEntity = withContext(Dispatchers.IO) { startInternal(name) }
+    suspend fun start(name: String, recipients: List<PickedRecipient> = emptyList()): MemoryEntity =
+        withContext(Dispatchers.IO) { startInternal(name, recipients) }
 
-    private suspend fun startInternal(name: String): MemoryEntity {
+    private suspend fun startInternal(name: String, picked: List<PickedRecipient>): MemoryEntity {
         dao.liveMemory()?.let { return it }
         val now = System.currentTimeMillis()
         val m = MemoryEntity(
@@ -46,6 +50,9 @@ class MemoryController(
             startedAtSec = now / 1000, status = MemoryStatus.LIVE, wrappedKey = keys.wrap(crypto.newKey()),
         )
         dao.insertMemory(m)
+        if (picked.isNotEmpty()) {
+            recipientDao.insertRecipients(picked.mapIndexed { i, p -> RecipientEntity(m.id, i, p.kind, p.name, p.phoneE164) })
+        }
         ensureServiceRunning()
         return m
     }
@@ -150,6 +157,10 @@ class MemoryController(
         scheduler.cancel(memoryId)
         files.deleteMemory(memoryId)
         dao.deleteItemsOf(memoryId)
+        recipientDao.deleteFor(memoryId)
         dao.deleteMemory(memoryId)
     }
 }
+
+/** A person (or WhatsApp's picker) chosen in the bubble picker before the memory starts. */
+data class PickedRecipient(val kind: String, val name: String, val phoneE164: String?)

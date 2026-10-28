@@ -10,6 +10,7 @@ import app.sendu.capture.MemoryController
 import app.sendu.crypto.KeyWrapper
 import app.sendu.crypto.SenduCrypto
 import app.sendu.data.SenduDao
+import app.sendu.data.RecipientDao
 import app.sendu.data.SenduDatabase
 import app.sendu.net.AuthInterceptor
 import app.sendu.net.AuthTokens
@@ -19,6 +20,9 @@ import app.sendu.net.FirebaseAuthTokens
 import app.sendu.auth.AccountManager
 import app.sendu.net.SenduApi
 import app.sendu.settings.Settings
+import app.sendu.people.ContactsSource
+import app.sendu.send.SendCoordinator
+import app.sendu.capture.ThumbnailLoader
 import app.sendu.share.ShareManager
 import app.sendu.upload.MemorySync
 import app.sendu.upload.UploadScheduler
@@ -41,9 +45,10 @@ import javax.inject.Singleton
 object AppModule {
     @Provides @Singleton
     fun db(@ApplicationContext c: Context): SenduDatabase =
-        Room.databaseBuilder(c, SenduDatabase::class.java, "sendu.db").addMigrations(SenduDatabase.MIGRATION_1_2).build()
+        Room.databaseBuilder(c, SenduDatabase::class.java, "sendu.db").addMigrations(SenduDatabase.MIGRATION_1_2, SenduDatabase.MIGRATION_2_3).build()
 
     @Provides fun dao(db: SenduDatabase): SenduDao = db.dao()
+    @Provides fun recipientDao(db: SenduDatabase): RecipientDao = db.recipients()
     @Provides @Singleton fun crypto(): SenduCrypto = SenduCrypto(SodiumAndroid())
     @Provides @Singleton fun keys(): KeyWrapper = KeyWrapper()
     @Provides @Singleton fun files(@ApplicationContext c: Context) = BufferFiles(c)
@@ -92,5 +97,12 @@ object AppModule {
     fun controller(
         @ApplicationContext c: Context, dao: SenduDao, crypto: SenduCrypto, keys: KeyWrapper, source: MediaStoreSource,
         processor: ItemProcessor, files: BufferFiles, settings: Settings, scheduler: UploadScheduler, sync: MemorySync,
-    ) = MemoryController(c, dao, crypto, keys, source, processor, files, settings, scheduler, sync)
+        recipients: RecipientDao,
+    ) = MemoryController(c, dao, crypto, keys, source, processor, files, settings, scheduler, sync, recipients)
+
+    @Provides @Singleton fun contacts(@ApplicationContext c: Context) = ContactsSource(c)
+    @Provides @Singleton fun thumbs(controller: MemoryController, crypto: SenduCrypto, files: BufferFiles) = ThumbnailLoader(controller, crypto, files)
+
+    @Provides @Singleton
+    fun sender(@ApplicationContext c: Context, recipients: RecipientDao, share: ShareManager) = SendCoordinator(c, recipients, share)
 }
