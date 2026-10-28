@@ -89,6 +89,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val Green = Color(0xFF1FA45B)
+private const val SWIPE_TRIGGER_DP = 32
 private val Scrim = Color(0xD9000000)
 private val Card = Color(0xF21B1B1B)
 private val BubbleColors = listOf(
@@ -135,7 +136,7 @@ private fun Modifier.handleGestures(s: OverlayService, onSwipe: (Float) -> Unit,
         detectVerticalDragGestures(
             onDragStart = { dy = 0f },
             onVerticalDrag = { change, amount -> change.consume(); dy = (dy + amount).coerceAtMost(0f); onSwipe(dy) },
-            onDragEnd = { if (dy < -48.dp.toPx()) onOpen(); onSwipe(0f) },
+            onDragEnd = { if (dy < -SWIPE_TRIGGER_DP.dp.toPx()) onOpen(); onSwipe(0f) },
             onDragCancel = { onSwipe(0f) },
         )
     }
@@ -146,16 +147,22 @@ private fun Handle(s: OverlayService) {
     var lift by remember { mutableStateOf(0f) }
     val pulse = remember { Animatable(0.6f) }
     LaunchedEffect(Unit) { pulse.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    // Gestures are read on this fixed outer box; only the inner circle moves with the finger. Measuring on the
+    // moving circle made every swipe count as roughly half its real length.
+    Box(
+        Modifier
+            .size((OverlayService.HANDLE_DP + 8).dp)
+            .semantics { contentDescription = "Sendu: swipe up to start a memory" }
+            .handleGestures(s, onSwipe = { lift = it }, onOpen = { s.openPicker() }),
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
             Modifier
-                .offset { IntOffset(0, (lift * 0.5f).roundToInt()) }
+                .offset { IntOffset(0, (lift * 0.35f).roundToInt().coerceAtLeast(-24.dp.roundToPx())) }
                 .scale(pulse.value * (1f + (-lift / 600f).coerceAtMost(0.25f)))
                 .size(OverlayService.HANDLE_DP.dp)
                 .clip(CircleShape)
-                .background(Green)
-                .semantics { contentDescription = "Sendu: swipe up to start a memory" }
-                .handleGestures(s, onSwipe = { lift = it }, onOpen = { s.openPicker() }),
+                .background(Green),
             contentAlignment = Alignment.Center,
         ) { Text("↑", Color.White, 22) }
     }
