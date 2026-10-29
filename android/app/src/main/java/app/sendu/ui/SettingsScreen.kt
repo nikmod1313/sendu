@@ -112,6 +112,22 @@ fun SettingsScreen(vm: HomeViewModel, onBack: () -> Unit, onSignedOut: () -> Uni
             }
 
             Spacer(Modifier.height(22.dp))
+            SectionHeader("Server", "for testing")
+            var address by remember { mutableStateOf(vm.serverAddress()) }
+            var saved by remember { mutableStateOf<String?>(null) }
+            Text(
+                "Paste your tunnel address after restarting it. Waiting photos are sent again straight away.",
+                style = Type.BodySmall, color = Palette.InkSoft, modifier = Modifier.padding(top = 10.dp),
+            )
+            app.sendu.ui.design.InkField(
+                address, { address = it.trim(); saved = null }, "https://…trycloudflare.com", Modifier.fillMaxWidth(), style = Type.Body,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MarginLink("save address", { saved = if (vm.setServerAddress(address)) "saved, retrying uploads" else "that isn't a web address" })
+                saved?.let { Text("  $it", style = Type.BodySmall, color = Palette.InkSoft) }
+            }
+
+            Spacer(Modifier.height(22.dp))
             SectionHeader("Account")
             Text(
                 vm.account.phoneNumber()?.let { "Signed in as $it" } ?: "Developer build, no sign-in",

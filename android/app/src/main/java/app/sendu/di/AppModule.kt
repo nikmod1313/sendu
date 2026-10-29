@@ -20,6 +20,7 @@ import app.sendu.net.FirebaseAuthTokens
 import app.sendu.auth.AccountManager
 import app.sendu.net.SenduApi
 import app.sendu.settings.Settings
+import app.sendu.settings.ServerConfig
 import app.sendu.people.ContactsSource
 import app.sendu.send.SendCoordinator
 import app.sendu.capture.ThumbnailLoader
@@ -69,8 +70,11 @@ object AppModule {
     fun account(@ApplicationContext c: Context, api: SenduApi, db: SenduDatabase, files: BufferFiles) =
         AccountManager(c, api, db, files)
 
+    @Provides @Singleton fun server(@ApplicationContext c: Context) = ServerConfig(c)
+
     @Provides @Singleton
-    fun http(tokens: AuthTokens): OkHttpClient = OkHttpClient.Builder()
+    fun http(tokens: AuthTokens, server: ServerConfig): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor(server.interceptor())
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(120, TimeUnit.SECONDS)
@@ -84,7 +88,7 @@ object AppModule {
         .build()
         .create(SenduApi::class.java)
 
-    @Provides @Singleton fun blobs(http: OkHttpClient) = BlobUploader(http)
+    @Provides @Singleton fun blobs(http: OkHttpClient, server: ServerConfig) = BlobUploader(http, server)
 
     @Provides @Singleton
     fun sync(dao: SenduDao, api: SenduApi, blobs: BlobUploader, files: BufferFiles, crypto: SenduCrypto, keys: KeyWrapper) =
@@ -98,8 +102,8 @@ object AppModule {
     fun controller(
         @ApplicationContext c: Context, dao: SenduDao, crypto: SenduCrypto, keys: KeyWrapper, source: MediaStoreSource,
         processor: ItemProcessor, files: BufferFiles, settings: Settings, scheduler: UploadScheduler, sync: MemorySync,
-        recipients: RecipientDao, thermal: ThermalGuard,
-    ) = MemoryController(c, dao, crypto, keys, source, processor, files, settings, scheduler, sync, recipients, thermal)
+        recipients: RecipientDao, thermal: ThermalGuard, server: ServerConfig,
+    ) = MemoryController(c, dao, crypto, keys, source, processor, files, settings, scheduler, sync, recipients, thermal, server)
 
     @Provides @Singleton fun thermal(@ApplicationContext c: Context) = ThermalGuard(c)
     @Provides @Singleton fun contacts(@ApplicationContext c: Context) = ContactsSource(c)

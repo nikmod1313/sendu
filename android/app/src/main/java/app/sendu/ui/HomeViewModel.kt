@@ -60,6 +60,7 @@ class HomeViewModel @Inject constructor(
     private val recipientDao: RecipientDao,
     private val sender: SendCoordinator,
     @ApplicationContext private val appContext: Context,
+    private val server: app.sendu.settings.ServerConfig,
 ) : ViewModel() {
 
     fun recipients(memoryId: String): Flow<List<RecipientEntity>> = recipientDao.observeRecipients(memoryId)
@@ -133,6 +134,15 @@ class HomeViewModel @Inject constructor(
         runCatching { account.deleteAccount() }
             .onSuccess { then() }
             .onFailure { onError("Couldn't delete your account. Check your connection and try again.") }
+    }
+
+    fun serverAddress(): String = server.override() ?: ""
+
+    /** Saves the server address and retries waiting uploads. Returns false if it isn't a valid address. */
+    fun setServerAddress(raw: String): Boolean {
+        val ok = server.set(raw)
+        if (ok) viewModelScope.launch { controller.retryAllUploads() }
+        return ok
     }
 
     fun setAutoDetect(on: Boolean) {

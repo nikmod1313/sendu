@@ -36,6 +36,7 @@ class MemoryController(
     private val sync: MemorySync,
     private val recipientDao: RecipientDao,
     val thermal: ThermalGuard,
+    private val server: app.sendu.settings.ServerConfig,
 ) {
     private val scanLock = Mutex()
     private var cameraPackages: Set<String>? = null
@@ -139,6 +140,11 @@ class MemoryController(
         }
     }
 
+    /** After the server address changes: push anything still waiting, for every memory. */
+    suspend fun retryAllUploads() = withContext(Dispatchers.IO) {
+        for (m in dao.allMemories()) scheduler.flushNow(m.id)
+    }
+
     suspend fun end(memoryId: String) {
         dao.endMemory(memoryId, System.currentTimeMillis())
         scheduler.flushNow(memoryId)
@@ -154,7 +160,7 @@ class MemoryController(
         val key = keyFor(memory)
         val k = android.util.Base64.encodeToString(key, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)
         key.fill(0)
-        return "${app.sendu.BuildConfig.WEB_BASE.trimEnd('/')}/m/$serverId#k=$k&v=1"
+        return "${server.webBase()}/m/$serverId#k=$k&v=1"
     }
 
     /** Deletes the memory everywhere: server ciphertext first, then local buffer and rows. */
