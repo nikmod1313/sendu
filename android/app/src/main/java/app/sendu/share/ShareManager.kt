@@ -40,7 +40,7 @@ class ShareManager(
         key.fill(0)
 
         val label = countLabel(items)
-        val bmp = Collage.render(memory.name, "$label · full quality", thumbs)
+        val bmp = Collage.render(context, memory.name, label, thumbs)
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() } // never leave old collages around
         val file = File(dir, "sendu-${memoryId.take(8)}.jpg")

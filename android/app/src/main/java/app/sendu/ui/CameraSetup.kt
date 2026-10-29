@@ -35,6 +35,17 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import app.sendu.R
 import app.sendu.overlay.OverlayService
 import app.sendu.tile.SenduTileService
+import app.sendu.ui.design.GhostButton
+import app.sendu.ui.design.InkButton
+import app.sendu.ui.design.Label
+import app.sendu.ui.design.Palette
+import app.sendu.ui.design.Type
+import app.sendu.ui.design.roman
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 
 object CameraSetup {
     fun contactsGranted(c: Context) =
@@ -68,42 +79,50 @@ fun CameraSetupCard() {
     }
     if (overlay && contacts && (tileAsked || Build.VERSION.SDK_INT < 33)) return
 
-    Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Start memories from your camera", fontWeight = FontWeight.SemiBold)
-            Text(
-                "A small green Sendu button sits beside your camera's shutter. Swipe it up, pick who it's for, and shoot.",
-                Modifier.padding(top = 6.dp),
-            )
-            if (!overlay) {
+    Column(Modifier.fillMaxWidth().border(1.dp, Palette.InkFaint).padding(18.dp)) {
+        Label("The camera button")
+        Text("START FROM YOUR CAMERA", style = Type.Heading, color = Palette.Ink, modifier = Modifier.padding(top = 4.dp))
+        Text(
+            "A small wax seal sits beside your camera's shutter. Swipe it up, choose who it's for, and shoot.",
+            style = Type.Body, color = Palette.InkSoft, modifier = Modifier.padding(top = 6.dp),
+        )
+        var n = 0
+        if (!overlay) {
+            Step(roman(++n), "Let the seal appear over your camera. It never covers the camera's own buttons.") {
+                InkButton("Allow camera button", { context.startActivity(CameraSetup.overlaySettings(context)) })
                 Text(
-                    "1. Allow Sendu to display over other apps, so the button can appear on your camera. It never covers the camera's own buttons.",
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 10.dp),
+                    "If Android says “Restricted setting”: open Sendu's App info, tap ⋮ at the top, " +
+                        "choose “Allow restricted settings”, then switch it on.",
+                    style = Type.BodySmall, color = Palette.InkSoft, modifier = Modifier.padding(top = 8.dp),
                 )
-                Button(onClick = { context.startActivity(CameraSetup.overlaySettings(context)) }, modifier = Modifier.padding(top = 6.dp)) {
-                    Text("Allow camera button")
-                }
             }
-            if (!contacts) {
-                Text(
-                    "2. Allow contacts, so the people you share with show up as bubbles. Contacts never leave your phone.",
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 10.dp),
-                )
-                Button(onClick = { contactsLauncher.launch(Manifest.permission.READ_CONTACTS) }, modifier = Modifier.padding(top = 6.dp)) {
-                    Text("Allow contacts")
-                }
+        }
+        if (!contacts) {
+            Step(roman(++n), "Let your people appear as bubbles. Contacts never leave your phone.") {
+                InkButton("Allow contacts", { contactsLauncher.launch(Manifest.permission.READ_CONTACTS) })
             }
-            if (Build.VERSION.SDK_INT >= 33 && !tileAsked) {
-                Text(
-                    "3. Add Sendu to Quick Settings: swipe down, tap Sendu, and your camera opens with the button ready.",
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 10.dp),
-                )
-                TextButton(onClick = {
+        }
+        if (Build.VERSION.SDK_INT >= 33 && !tileAsked) {
+            Step(roman(++n), "Add Sendu to Quick Settings: one tap opens your camera with the seal ready.") {
+                GhostButton("Add to Quick Settings", {
                     CameraSetup.requestTile(context)
                     tileAsked = true
                     prefs.edit().putBoolean("tile_asked", true).apply()
-                }) { Text("Add to Quick Settings") }
+                })
             }
+        }
+    }
+}
+
+/** A numbered caption, as under a plate: Roman numeral, text, then its action. */
+@Composable
+private fun Step(numeral: String, text: String, action: @Composable () -> Unit) {
+    Row(Modifier.padding(top = 16.dp)) {
+        Text(numeral, style = Type.Heading, color = Palette.Vermilion, modifier = Modifier.width(34.dp))
+        Column(Modifier.weight(1f)) {
+            Text(text, style = Type.Body, color = Palette.Ink)
+            Spacer(Modifier.height(8.dp))
+            action()
         }
     }
 }

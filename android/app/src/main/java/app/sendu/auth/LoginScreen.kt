@@ -1,5 +1,23 @@
 package app.sendu.auth
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Alignment
+import app.sendu.ui.design.Engraving
+import app.sendu.ui.design.InkButton
+import app.sendu.ui.design.InkField
+import app.sendu.ui.design.Label
+import app.sendu.ui.design.MarginLink
+import app.sendu.ui.design.Palette
+import app.sendu.ui.design.PaperBackground
+import app.sendu.ui.design.Type
+
 import android.app.Activity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -89,43 +107,54 @@ fun LoginScreen(activity: Activity, onSignedIn: () -> Unit) {
         PhoneAuthProvider.verifyPhoneNumber(options)
     }
 
-    Scaffold { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).padding(24.dp)) {
-            Spacer(Modifier.height(48.dp))
-            Text("Sendu", fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
+    PaperBackground {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp)) {
+            // Cover plate: the title, with the messenger pigeons standing over it
+            Box(Modifier.fillMaxWidth().height(300.dp)) {
+                Text("SENDU", style = Type.Hero.copy(fontSize = 120.sp, lineHeight = 112.sp), color = Palette.Ink, modifier = Modifier.padding(top = 24.dp))
+                Engraving(
+                    app.sendu.R.drawable.eng_pigeons,
+                    Modifier.align(Alignment.BottomEnd).size(width = 260.dp, height = 205.dp).offset(x = 30.dp),
+                )
+                Text(
+                    "moments, sent whole",
+                    style = Type.Script, color = Palette.SlateDeep,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 18.dp),
+                )
+            }
             Text(
-                "Share full-quality photo albums to WhatsApp. The people you share with don't need the app or an account.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
+                "Share full-quality albums on WhatsApp. The people you share with need no app and no account.",
+                style = Type.Body, color = Palette.InkSoft, modifier = Modifier.padding(top = 8.dp),
             )
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(30.dp))
             val id = verificationId
             if (id == null) {
-                Text("Your phone number", style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(
-                    value = phone, onValueChange = { phone = it.take(20) }, singleLine = true,
+                Label("Your phone number")
+                InkField(
+                    phone, { phone = it.take(20) }, "+91 98765 43210", Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    supportingText = { Text("Include the country code. We send a one-time code by SMS; your number keeps your memories yours.") },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
-                Button(onClick = { sendCode() }, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(52.dp)) {
-                    Text(if (busy) "Sending…" else "Send code")
-                }
+                Text(
+                    "Include the country code. We text a one-time code; your number keeps your memories yours.",
+                    style = Type.BodySmall, color = Palette.InkSoft, modifier = Modifier.padding(top = 8.dp),
+                )
+                InkButton(if (busy) "Sending…" else "Send code", { sendCode() }, Modifier.fillMaxWidth().padding(top = 22.dp), enabled = !busy)
             } else {
-                Text("Enter the code sent to $phone", style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(
-                    value = code, onValueChange = { code = it.filter(Char::isDigit).take(6) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                Label("The code sent to $phone")
+                InkField(
+                    code, { code = it.filter(Char::isDigit).take(6) }, "000000", Modifier.fillMaxWidth(),
+                    style = Type.Title, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 )
-                Button(
-                    onClick = { signIn(PhoneAuthProvider.getCredential(id, code)) },
-                    enabled = !busy && code.length == 6,
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(52.dp),
-                ) { Text(if (busy) "Checking…" else "Continue") }
-                TextButton(onClick = { sendCode(resend = true) }, enabled = !busy) { Text("Send the code again") }
-                TextButton(onClick = { verificationId = null; code = "" }) { Text("Use a different number") }
+                InkButton(
+                    if (busy) "Checking…" else "Continue", { signIn(PhoneAuthProvider.getCredential(id, code)) },
+                    Modifier.fillMaxWidth().padding(top = 22.dp), enabled = !busy && code.length == 6,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                    MarginLink("send it again", { if (!busy) sendCode(resend = true) })
+                    MarginLink("use another number", { verificationId = null; code = "" })
+                }
             }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp)) }
+            error?.let { Text(it, style = Type.BodySmall, color = Palette.Vermilion, modifier = Modifier.padding(top = 12.dp)) }
         }
     }
 }

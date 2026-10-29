@@ -1,5 +1,25 @@
 package app.sendu.ui
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import app.sendu.R
+import app.sendu.ui.design.DashedRule
+import app.sendu.ui.design.Engraving
+import app.sendu.ui.design.InkProgress
+import app.sendu.ui.design.GhostButton
+import app.sendu.ui.design.InkButton
+import app.sendu.ui.design.Label
+import app.sendu.ui.design.MarginLink
+import app.sendu.ui.design.Palette
+import app.sendu.ui.design.PaperBackground
+import app.sendu.ui.design.SectionHeader
+import app.sendu.ui.design.TornEdgeShape
+import app.sendu.ui.design.Type
+import app.sendu.ui.design.WashSurface
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -64,72 +84,83 @@ fun MemoryScreen(vm: HomeViewModel, memoryId: String, onBack: () -> Unit) {
     val uploaded = items.count { it.state == ItemState.READY }
     val total = items.size
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(m.name, fontWeight = FontWeight.SemiBold) },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
-    ) { pad ->
+    PaperBackground {
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
-            modifier = Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(span = { GridItemSpan(3) }) {
-                Column(Modifier.padding(vertical = 8.dp)) {
+                Column(Modifier.padding(top = 4.dp)) {
+                    MarginLink("← back", onBack)
+                    Text(m.name.uppercase(), style = Type.Title, color = Palette.Ink)
                     Text(
-                        "${ShareManager.countLabel(items)} · ${SimpleDateFormat("EEE d MMM, HH:mm", Locale.getDefault()).format(Date(m.createdAtMs))}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        SimpleDateFormat("EEEE, d MMMM · HH:mm", Locale.getDefault()).format(Date(m.createdAtMs)),
+                        style = Type.ScriptSmall, color = Palette.SlateDeep,
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(18.dp))
+                    Label(ShareManager.countLabel(items))
+                    Spacer(Modifier.height(8.dp))
                     when {
-                        total == 0 -> Text("No photos in this memory.")
-                        uploaded < total -> {
-                            Text(if (m.status == MemoryStatus.LIVE) "$uploaded of $total uploaded · the rest go after the buffer delay" else "Uploading $uploaded of $total…")
-                            LinearProgressIndicator(progress = { uploaded / total.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                        total == 0 -> Text("No photographs in this memory.", style = Type.Body, color = Palette.InkSoft)
+                        else -> {
+                            InkProgress(uploaded / total.toFloat())
+                            Text(
+                                when {
+                                    uploaded == total -> "all $total sent in full quality"
+                                    m.status == MemoryStatus.LIVE -> "$uploaded of $total sent · the rest after a short wait"
+                                    else -> "sending $uploaded of $total…"
+                                },
+                                style = Type.ScriptSmall, color = Palette.SlateDeep, modifier = Modifier.padding(top = 6.dp),
+                            )
                         }
-                        else -> Text("All $total uploaded in full quality")
                     }
-                    Spacer(Modifier.height(16.dp))
-                    if (m.status == MemoryStatus.LIVE) {
-                        OutlinedButton(onClick = { vm.end(m.id) }, modifier = Modifier.fillMaxWidth()) { Text("End memory") }
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    Button(
-                        onClick = { vm.shareToWhatsApp(m.id) },
-                        enabled = total > 0 && share != ShareState.Preparing,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                    ) { Text(if (share == ShareState.Preparing) "Preparing…" else "Share to WhatsApp") }
-                    if (total > 0 && uploaded < total) {
-                        Text(
-                            "Photos still uploading — the link will fill in.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
-                    if (recipients.isNotEmpty()) {
-                        Text("For", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
-                        recipients.forEach { r ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(r.name)
-                                    Text(
-                                        if (r.openedAtMs != null) "Chat opened" else "Not sent yet",
-                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                OutlinedButton(onClick = { vm.openChat(r) }) { Text(if (r.openedAtMs != null) "Open again" else "Open chat") }
+                    Spacer(Modifier.height(20.dp))
+                    // The send-off card
+                    WashSurface(Modifier.fillMaxWidth(), shape = TornEdgeShape(seed = 4)) {
+                        Engraving(R.drawable.eng_pigeons, Modifier.align(Alignment.TopEnd).size(width = 170.dp, height = 135.dp).offset(x = 22.dp, y = (-4).dp), alpha = 0.9f)
+                        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 30.dp)) {
+                            Label("Send it", color = Palette.Cream.copy(alpha = .85f))
+                            Text("BY WHATSAPP", style = Type.Heading, color = Palette.Cream, modifier = Modifier.padding(top = 2.dp))
+                            Text(
+                                if (total > 0 && uploaded < total) "photos still on their way,\nthe link fills in by itself" else "one link, every photo,\nin full quality",
+                                style = Type.ScriptSmall, color = Palette.Cream, modifier = Modifier.padding(top = 2.dp),
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            if (m.status == MemoryStatus.LIVE) {
+                                GhostButton("End memory", { vm.end(m.id) }, Modifier.fillMaxWidth(), color = Palette.Cream)
+                                Spacer(Modifier.height(10.dp))
                             }
+                            InkButton(
+                                if (share == ShareState.Preparing) "Preparing…" else "Share to WhatsApp",
+                                { vm.shareToWhatsApp(m.id) }, Modifier.fillMaxWidth(),
+                                enabled = total > 0 && share != ShareState.Preparing, container = Palette.Vermilion,
+                            )
                         }
                     }
                     (share as? ShareState.Failed)?.let {
-                        Text(it.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
+                        Text(it.message, style = Type.BodySmall, color = Palette.Vermilion, modifier = Modifier.padding(top = 8.dp))
                     }
-                    Row(Modifier.padding(top = 8.dp)) {
-                        TextButton(onClick = {
+                    if (recipients.isNotEmpty()) {
+                        Spacer(Modifier.height(22.dp))
+                        Text("To,", style = Type.Script, color = Palette.SlateDeep)
+                        recipients.forEach { r ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(r.name.uppercase(), style = Type.Small, color = Palette.Ink)
+                                    Text(
+                                        if (r.openedAtMs != null) "chat opened" else "not sent yet",
+                                        style = Type.BodySmall, color = Palette.InkSoft,
+                                    )
+                                }
+                                GhostButton(if (r.openedAtMs != null) "Again" else "Open chat", { vm.openChat(r) })
+                            }
+                            DashedRule()
+                        }
+                    }
+                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                        MarginLink("copy link", {
                             scope.launch {
                                 val link = vm.link(m.id)
                                 if (link == null) {
@@ -140,15 +171,15 @@ fun MemoryScreen(vm: HomeViewModel, memoryId: String, onBack: () -> Unit) {
                                     Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        }) { Text("Copy link") }
-                        TextButton(onClick = { confirmDelete = true }) {
-                            Text("Delete memory", color = MaterialTheme.colorScheme.error)
-                        }
+                        })
+                        MarginLink("delete memory", { confirmDelete = true }, color = Palette.Vermilion)
                     }
+                    Spacer(Modifier.height(10.dp))
+                    if (items.isNotEmpty()) SectionHeader("The photographs")
                 }
             }
             items(items, key = { it.id }) { item -> ItemTile(vm, m, item, onRemove = { vm.remove(item.id) }) }
-            item(span = { GridItemSpan(3) }) { Spacer(Modifier.height(32.dp)) }
+            item(span = { GridItemSpan(3) }) { Spacer(Modifier.height(40.dp)) }
         }
     }
 
